@@ -697,6 +697,22 @@ document.querySelectorAll('.pill-group').forEach(group => {
 // ============================================================
 // STATE PERSISTENCE (localStorage) and URL Sharing
 // ============================================================
+const encodeState = (obj) =>
+  btoa(
+    encodeURIComponent(JSON.stringify(obj)).replace(/%([0-9A-F]{2})/g, (_, p1) =>
+      String.fromCharCode('0x' + p1)
+    )
+  );
+
+const decodeState = (str) =>
+  JSON.parse(
+    decodeURIComponent(
+      Array.prototype.map
+        .call(atob(str), (c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    )
+  );
+
 function saveState() {
   try {
     const rawCerts = [];
@@ -730,7 +746,7 @@ function restoreState() {
  
   if (shared) {
     try {
-      saved = JSON.parse(atob(shared));
+      saved = decodeState(shared);
     } catch(e) { console.error('Invalid shared link'); }
   } else {
     try { saved = JSON.parse(localStorage.getItem('pensionCalc_v6')); } catch(e) {}
@@ -797,6 +813,8 @@ document.getElementById('btnNoCoeff')?.addEventListener('click', () => {
 // ============================================================
 // HELPERS
 // ============================================================
+const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+
 function getLivingWage(date) {
   let val = 1497;
   for (const lw of LIVING_WAGES) {
@@ -836,7 +854,7 @@ function readCerts() {
         docDate: dd,
         effectDate: firstOfNextMonth(dd),
         salary: sal, percent: pct, note: nt,
-        basePension: sal * pct / 100,
+        basePension: round2(sal * pct / 100),
       });
     }
   });
@@ -865,12 +883,12 @@ function getMeritPct(st) { return st.meritRadio === 'other' ? st.meritCustom/100
 // Функція застосування прогресивного обмеження (ВИПРАВЛЕНО)
 // ============================================================
 function applyProgressiveCap(rawTotal, pm, year, applyMaxCap) {
-  if (!applyMaxCap) return { total: rawTotal, capped: false };
+  if (!applyMaxCap) return { total: round2(rawTotal), capped: false };
  
-  const basePM = pm * 10; // 10 ПМ - базовий поріг
-  let excess = rawTotal - basePM;
+  const basePM = round2(pm * 10); // 10 ПМ - базовий поріг
+  let excess = round2(rawTotal - basePM);
  
-  if (excess <= 0) return { total: rawTotal, capped: false };
+  if (excess <= 0) return { total: round2(rawTotal), capped: false };
  
   // Якщо прогресивні коефіцієнти вимкнені або рік не 2025/2026 - просте зрізання
   const config = disableProgressiveCoeff ? null : PROGRESSIVE_CAPS[year];
@@ -878,7 +896,7 @@ function applyProgressiveCap(rawTotal, pm, year, applyMaxCap) {
   if (!config) {
     // Для років без прогресивних коефіцієнтів або якщо вони вимкнені - просте зрізання до 10 ПМ
     return {
-      total: basePM,
+      total: round2(basePM),
       capped: true,
       ceiling: basePM,
       rule: 'Просте обмеження до 10 ПМ (ст. 43)'
@@ -890,20 +908,20 @@ function applyProgressiveCap(rawTotal, pm, year, applyMaxCap) {
   const rangesApplied = [];
  
   for (const range of config.ranges) {
-    const rangeMin = range.min * pm;
-    const rangeMax = range.max === Infinity ? Infinity : range.max * pm;
-    const rangeSize = rangeMax - rangeMin;
+    const rangeMin = round2(range.min * pm);
+    const rangeMax = range.max === Infinity ? Infinity : round2(range.max * pm);
+    const rangeSize = rangeMax === Infinity ? Infinity : round2(rangeMax - rangeMin);
     const rangeExcess = Math.min(remainingExcess, rangeSize);
    
     if (rangeExcess > 0) {
-      adjustedExcess += rangeExcess * range.coeff;
-      remainingExcess -= rangeExcess;
+      adjustedExcess = round2(adjustedExcess + round2(rangeExcess * range.coeff));
+      remainingExcess = round2(remainingExcess - rangeExcess);
       rangesApplied.push(`від ${range.min} до ${range.max === Infinity ? '∞' : range.max} ПМ × ${range.coeff}`);
     }
     if (remainingExcess <= 0) break;
   }
  
-  const total = basePM + adjustedExcess;
+  const total = round2(basePM + adjustedExcess);
  
   return {
     total,
@@ -932,23 +950,24 @@ function calculate() {
 
   const st = readStatus();
   const warPct = getWarPct(st.warStatus);
-  const warFixed = getWarFixed(st.warStatus);
+  const warFixed = round2(getWarFixed(st.warStatus));
   const mPct = getMeritPct(st);
-  const exFixed = st.fixedExtra;
+  const exFixed = round2(st.fixedExtra);
 
   // ---- mutable state ----
   let currentBase = 0;
   let baseBoostAmt = 0;
   let allow713 = 0;
   let activeCertDocDate = null;
-  let indexBasePension = null;
+  let currentIndexedBase = 0;
   const idxPaid = {};
 
   const rows = [];
   const warnings = [];
   const startDate = certs[0].effectDate;
 
-  // Скидаємо стан примусового застосування
+  // Фіксуємо поточний запит примусового застосування та скидаємо глобальний прапор після завершення
+  const isForceApply = forceApplyIgnoredCert;
   forceApplyIgnoredCert = false;
   ignoredCertData = null;
   document.getElementById('forceCertPanel').style.display = 'none';
@@ -974,10 +993,19 @@ function calculate() {
   });
 
   // ---- helpers ----
-  function sumIdxPaid() { return Object.values(idxPaid).reduce((s,v) => s+v, 0); }
+  function sumIdxPaid() { return round2(Object.values(idxPaid).reduce((s,v) => s+v, 0)); }
 
   function computeRaw(pm) {
-    return currentBase + baseBoostAmt + pm*warPct + pm*mPct + warFixed + exFixed + allow713 + sumIdxPaid();
+    return round2(
+      currentBase +
+      baseBoostAmt +
+      round2(pm * warPct) +
+      round2(pm * mPct) +
+      warFixed +
+      exFixed +
+      allow713 +
+      sumIdxPaid()
+    );
   }
 
   // ---- process events ----
@@ -989,55 +1017,65 @@ function calculate() {
 
     if (ev.type === 'cert') {
       const { cert } = ev;
-      activeCertDocDate = cert.docDate;
 
-      const newBase = cert.basePension;
-      const newBoost = newBase * st.baseBoost;
-      const newRawTotal = newBase + newBoost + pm*warPct + pm*mPct + warFixed + exFixed + allow713 + sumIdxPaid();
+      const newBase = round2(cert.basePension);
+      const newBoost = round2(newBase * st.baseBoost);
+      const effectiveAllow713 = cert.docDate < ALLOWANCE_713_CUTOFF ? allow713 : 0;
+      const newRawTotal = round2(
+        newBase +
+        newBoost +
+        round2(pm * warPct) +
+        round2(pm * mPct) +
+        warFixed +
+        exFixed +
+        effectiveAllow713
+      );
+
+      const isNotBeneficial = rows.length > 0 && prevTotal >= newRawTotal;
 
       // If this is NOT the first cert, check if new cert is beneficial
-      if (rows.length > 0) {
-        if (prevTotal >= newRawTotal && !forceApplyIgnoredCert) {
-          // New cert is NOT beneficial — skip it
-          const details = [
-            `<span style="color:var(--red);">Перерахунок за новою довідкою: ${uah(newRawTotal)}</span>`,
-            `<span style="color:var(--green);">Поточна пенсія з індексаціями: ${uah(prevTotal)}</span>`,
-            `<strong style="color:var(--red);">Нова довідка не вигідна — автоматично пропущена.</strong>`,
-          ];
-          
-          rows.push({
-            date, type: 'ignored',
-            reason: `Довідка пропущена (${cert.note || fmtDate(cert.docDate)})`,
-            details: details.join('<br>'),
-            total: rows[rows.length-1].total,
-            change: 0,
-            ignoredCert: cert,
-          });
-          
-          warnings.push(`⚠️ Довідка станом на ${fmtDate(cert.docDate)}${cert.note ? ` (${cert.note})` : ''} — <strong>автоматично не врахована</strong>: перерахунок за нею (${uah(newRawTotal)}) є меншим, ніж поточний розмір пенсії з індексаціями (${uah(prevTotal)}). Ви можете примусово застосувати цю довідку за допомогою кнопки вище.`);
-         
-          // Показуємо панель для примусового застосування
-          document.getElementById('forceCertPanel').style.display = 'block';
-          document.getElementById('forceCertMessage').innerHTML = `
-            <strong>Невигідна довідка:</strong> ${cert.note || fmtDate(cert.docDate)}<br>
-            <strong>Поточний розмір:</strong> ${uah(prevTotal)}<br>
-            <strong>Розмір за новою довідкою:</strong> ${uah(newRawTotal)}<br>
-            <strong>Різниця:</strong> ${uah(prevTotal - newRawTotal)} менше
-          `;
-         
-          continue;
-        }
+      if (isNotBeneficial && !isForceApply) {
+        // New cert is NOT beneficial — skip it
+        const details = [
+          `<span style="color:var(--red);">Перерахунок за новою довідкою: ${uah(newRawTotal)}</span>`,
+          `<span style="color:var(--green);">Поточна пенсія з індексаціями: ${uah(prevTotal)}</span>`,
+          `<strong style="color:var(--red);">Нова довідка не вигідна — автоматично пропущена.</strong>`,
+        ];
+        
+        rows.push({
+          date, type: 'ignored',
+          reason: `Довідка пропущена (${cert.note || fmtDate(cert.docDate)})`,
+          details: details.join('<br>'),
+          total: rows[rows.length-1].total,
+          change: 0,
+          ignoredCert: cert,
+        });
+        
+        warnings.push(`⚠️ Довідка станом на ${fmtDate(cert.docDate)}${cert.note ? ` (${cert.note})` : ''} — <strong>автоматично не врахована</strong>: перерахунок за нею (${uah(newRawTotal)}) є меншим, ніж поточний розмір пенсії з індексаціями (${uah(prevTotal)}). Ви можете примусово застосувати цю довідку за допомогою кнопки вище.`);
+       
+        // Показуємо панель для примусового застосування
+        document.getElementById('forceCertPanel').style.display = 'block';
+        document.getElementById('forceCertMessage').innerHTML = `
+          <strong>Невигідна довідка:</strong> ${cert.note || fmtDate(cert.docDate)}<br>
+          <strong>Поточний розмір:</strong> ${uah(prevTotal)}<br>
+          <strong>Розмір за новою довідкою:</strong> ${uah(newRawTotal)}<br>
+          <strong>Різниця:</strong> ${uah(round2(prevTotal - newRawTotal))} менше
+        `;
+       
+        continue;
       }
 
       // New cert IS beneficial (or first cert) OR force apply
-      currentBase = cert.basePension;
-      baseBoostAmt = currentBase * st.baseBoost;
+      activeCertDocDate = cert.docDate;
+      currentBase = newBase;
+      baseBoostAmt = newBoost;
 
-      if (indexBasePension === null) {
-        indexBasePension = currentBase + baseBoostAmt;
-      }
+      for (const k in idxPaid) delete idxPaid[k];
+      currentIndexedBase = round2(currentBase + baseBoostAmt);
       if (cert.docDate >= ALLOWANCE_713_CUTOFF) allow713 = 0;
 
+      const warPctAmt = round2(pm * warPct);
+      const meritPctAmt = round2(pm * mPct);
       const rawTotal = computeRaw(pm);
       const capResult = applyProgressiveCap(rawTotal, pm, year, st.applyMaxCap);
       const total = capResult.total;
@@ -1045,8 +1083,8 @@ function calculate() {
       const details = [];
       details.push(`${uah(currentBase)} — основна пенсія (${uah(cert.salary)}\u202f×\u202f${cert.percent}%)`);
       if (baseBoostAmt > 0) details.push(`+\u202f${uah(baseBoostAmt)} — збільшення ${(st.baseBoost*100).toFixed(0)}% (інвалід війни)`);
-      if (warPct > 0) details.push(`+\u202f${uah(pm*warPct)} — ${(warPct*100).toFixed(0)}%\u202f×\u202fПМ\u202f${pm}\u202fгрн (статус)`);
-      if (mPct > 0) details.push(`+\u202f${uah(pm*mPct)} — ${(mPct*100).toFixed(0)}%\u202f×\u202fПМ\u202f${pm}\u202fгрн (особливі заслуги)`);
+      if (warPct > 0) details.push(`+\u202f${uah(warPctAmt)} — ${(warPct*100).toFixed(0)}%\u202f×\u202fПМ\u202f${pm}\u202fгрн (статус)`);
+      if (mPct > 0) details.push(`+\u202f${uah(meritPctAmt)} — ${(mPct*100).toFixed(0)}%\u202f×\u202fПМ\u202f${pm}\u202fгрн (особливі заслуги)`);
       if (warFixed > 0) details.push(`+\u202f${warFixed}\u202fгрн — фіксована за статусом`);
       if (exFixed > 0) details.push(`+\u202f${exFixed}\u202fгрн — додаткова фіксована`);
       if (allow713 > 0) details.push(`+\u202f${uah(allow713)} — доплата постанова №713`);
@@ -1061,14 +1099,14 @@ function calculate() {
         }
       }
 
-      const rowType = forceApplyIgnoredCert && rows.length > 0 ? 'forced' : 'cert';
+      const rowType = isForceApply && isNotBeneficial ? 'forced' : 'cert';
      
       rows.push({
         date, type: rowType,
         reason: `Перерахунок на підставі довідки${cert.note ? ` (${cert.note})` : ''}${rowType === 'forced' ? ' (примусово)' : ''}`,
         details: details.join('<br>'),
         total,
-        change: rows.length ? total - prevTotal : total,
+        change: rows.length ? round2(total - prevTotal) : total,
       });
 
     } else if (ev.type === 'lw') {
@@ -1078,9 +1116,11 @@ function calculate() {
       const total = capResult.total;
       if (total === prevTotal) continue;
 
+      const warPctAmt = round2(ev.value * warPct);
+      const meritPctAmt = round2(ev.value * mPct);
       const details = [];
-      if (warPct > 0) details.push(`${uah(ev.value*warPct)} (${ev.value}\u202f×\u202f${(warPct*100).toFixed(0)}% ПМ)`);
-      if (mPct > 0) details.push(`${uah(ev.value*mPct)} (${ev.value}\u202f×\u202f${(mPct*100).toFixed(0)}% ПМ)`);
+      if (warPct > 0) details.push(`${uah(warPctAmt)} (${ev.value}\u202f×\u202f${(warPct*100).toFixed(0)}% ПМ)`);
+      if (mPct > 0) details.push(`${uah(meritPctAmt)} (${ev.value}\u202f×\u202f${(mPct*100).toFixed(0)}% ПМ)`);
       if (capResult.capped) {
         if (capResult.adjusted) {
           details.push(`<span style="color:var(--red);">Прогресивне обмеження: ${uah(total)}</span>`);
@@ -1094,7 +1134,7 @@ function calculate() {
         reason: `Зміна прожиткового мінімуму до ${ev.value}\u202fгрн`,
         details: details.join('<br>'),
         total,
-        change: total - prevTotal,
+        change: round2(total - prevTotal),
       });
 
     } else if (ev.type === 'allow713') {
@@ -1118,23 +1158,19 @@ function calculate() {
         reason: 'Встановлено доплату (постанова КМУ від 14.07.2021 № 713)',
         details: details.join('<br>'),
         total,
-        change: total - prevTotal,
+        change: round2(total - prevTotal),
       });
 
     } else if (ev.type === 'idx') {
       const { idx } = ev;
       if (!activeCertDocDate || activeCertDocDate >= idx.cutoff) continue;
-      if (!indexBasePension) continue;
+      if (!currentIndexedBase) continue;
 
-      let compoundBase = indexBasePension;
-      for (const prev of INDEXATIONS) {
-        if (prev.date >= idx.date) break;
-        compoundBase *= (1 + prev.coeff);
-      }
-
-      let rawAmt = compoundBase * idx.coeff;
-      let paidAmt = st.applyCap ? Math.min(rawAmt, idx.cap) : rawAmt;
+      const baseForIdx = currentIndexedBase;
+      const rawAmt = round2(baseForIdx * idx.coeff);
+      const paidAmt = st.applyCap ? round2(Math.min(rawAmt, idx.cap)) : rawAmt;
       idxPaid[idx.type] = paidAmt;
+      currentIndexedBase = round2(currentIndexedBase + paidAmt);
 
       const rawTotal = computeRaw(pm);
       const capResult = applyProgressiveCap(rawTotal, pm, year, st.applyMaxCap);
@@ -1142,7 +1178,7 @@ function calculate() {
 
       const capNote = st.applyCap && rawAmt > idx.cap ? `, обмежено до ${idx.cap}\u202fгрн` : '';
       const coeffPct = (idx.coeff * 100).toFixed(2).replace(/\.?0+$/, '');
-      const details = [`+\u202f${uah(paidAmt)} (${uah(compoundBase)}\u202f×\u202f${coeffPct}%${capNote})`];
+      const details = [`+\u202f${uah(paidAmt)} (${uah(baseForIdx)}\u202f×\u202f${coeffPct}%${capNote})`];
      
       if (capResult.capped) {
         if (capResult.adjusted) {
@@ -1157,7 +1193,7 @@ function calculate() {
         reason: idx.label,
         details: details.join('<br>'),
         total,
-        change: total - prevTotal,
+        change: round2(total - prevTotal),
       });
     }
   }
@@ -1182,7 +1218,7 @@ function renderResults(rows, certs, st, warnings) {
   const activeRows = rows.filter(r => r.type !== 'ignored');
   const last = activeRows[activeRows.length - 1] || rows[rows.length - 1];
   const first = activeRows[0] || rows[0];
-  const growth = last.total - first.total;
+  const growth = round2(last.total - first.total);
   const growthPct = first.total > 0 ? growth / first.total * 100 : 0;
 
   document.getElementById('resultSummary').innerHTML = `
@@ -1305,7 +1341,7 @@ document.getElementById('btnShare')?.addEventListener('click', () => {
   };
  
   try {
-    const encoded = btoa(JSON.stringify(state));
+    const encoded = encodeState(state);
     const url = new URL(window.location.href);
     url.search = ''; // очищаємо попередні параметри
     url.searchParams.set('state', encoded);
