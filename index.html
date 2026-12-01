@@ -292,6 +292,47 @@
     .force-cert-panel { background: var(--yellow-soft); border-radius: 8px; padding: 16px; margin-top: 16px; border-left: 4px solid #f0d060; }
     .force-cert-panel h5 { font-family: var(--mono); font-size: 12px; margin-bottom: 10px; color: #b07a00; }
 
+    .gz-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .gz-preset-btn {
+      padding: 7px 12px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--surface-2);
+      cursor: pointer; font-size: 12px; font-family: var(--body); color: var(--text); transition: all 0.15s; text-align: left;
+    }
+    .gz-preset-btn:hover { border-color: var(--blue); background: #e8f0fc; color: var(--blue); }
+    .gz-preset-btn.active { border-color: var(--blue); background: #e8f0fc; color: var(--blue); font-weight: 600; }
+    .gz-preset-sub { display: block; font-family: var(--mono); font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .gz-check-row {
+      display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1.5px solid var(--border);
+      border-radius: 8px; background: var(--surface-2); cursor: pointer; font-size: 13.5px; line-height: 1.5; text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 500;
+    }
+    .gz-check-row input[type="checkbox"] { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--blue); flex-shrink: 0; cursor: pointer; }
+    .gz-breakdown {
+      background: #f7f9fc; border: 1.5px solid var(--border); border-radius: 10px; padding: 16px 18px; margin-top: 18px;
+    }
+    .gz-breakdown-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    .gz-stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+    .gz-stat-label { font-size: 11px; color: var(--text-muted); font-family: var(--mono); text-transform: uppercase; margin-bottom: 4px; }
+    .gz-stat-val { font-family: var(--mono); font-size: 15px; font-weight: 600; color: var(--text); }
+    .gz-stat.gz-total { background: var(--blue); border-color: var(--blue-dark); }
+    .gz-stat.gz-total .gz-stat-label { color: rgba(255,255,255,0.75); }
+    .gz-stat.gz-total .gz-stat-val { color: white; font-size: 17px; }
+    .gz-cap-note { margin-top: 10px; padding: 8px 12px; background: var(--yellow-soft); border-left: 3px solid #f0d060; border-radius: 6px; font-size: 12.5px; color: #8a5f00; }
+    .gz-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .btn-gz-apply {
+      padding: 11px 18px; background: var(--blue); color: white; border: none; border-radius: 8px;
+      font-size: 14px; font-weight: 600; cursor: pointer; font-family: var(--body); transition: background 0.2s;
+    }
+    .btn-gz-apply:hover { background: var(--blue-dark); }
+    .btn-gz-toggle {
+      margin-left: auto; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
+      padding: 5px 10px; font-size: 12px; font-weight: 600; color: var(--text-muted); cursor: pointer;
+    }
+    .btn-gz-toggle:hover { border-color: var(--blue); color: var(--blue); }
+    .btn-cert-gz {
+      background: #e8f0fc; color: var(--blue); border: 1px solid #b8cbff; border-radius: 6px;
+      padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s;
+    }
+    .btn-cert-gz:hover { background: var(--blue); color: white; }
+
     footer { text-align: center; padding: 24px; font-size: 13px; color: var(--text-muted); border-top: 1px solid var(--border); margin-top: 40px; }
     .ua-flag { display: inline-block; width: 20px; height: 13px; background: linear-gradient(to bottom, #0057b8 50%, #ffd700 50%); border-radius: 2px; vertical-align: middle; margin: 0 6px; }
 
@@ -349,6 +390,108 @@
 </header>
 
 <div class="page">
+
+  <!-- КАЛЬКУЛЯТОР ГЗ (ПОСТАНОВА № 704 / ПОРЯДОК № 45) -->
+  <div class="card" id="gzCalcCard">
+    <div class="card-header">
+      <span class="card-step">ДОВІДКА ГЗ</span>
+      <span class="card-title">Розрахунок грошового забезпечення (Постанова № 704 / наказ № 925/5)</span>
+      <button type="button" class="btn-gz-toggle" id="btnToggleGz">Згорнути</button>
+    </div>
+    <div class="card-body" id="gzCalcBody">
+      <div class="form-group">
+        <label>Довідник середніх відсотків Мін'юсту (УВП та СІЗО, «Головний інженер»)
+          <span class="label-hint">Швидка підстановка дати, ПМ та середніх відсотків ОПС і премії (усі поля можна змінити вручну)</span>
+        </label>
+        <div class="gz-presets" id="gzPresetButtons"></div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Дата довідки про ГЗ
+            <span class="label-hint">Визначає рік для автоматичного вибору ПМ працездатних осіб</span>
+          </label>
+          <input type="text" id="gzDate" class="flatpickr-input" placeholder="Оберіть дату" readonly>
+        </div>
+        <div class="form-group">
+          <label>Прожитковий мінімум для працездатних осіб (грн)
+            <span class="label-hint">Станом на 1 січня року (можна змінити вручну)</span>
+          </label>
+          <input type="number" id="gzPm" value="3328.00" min="0" step="0.01">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Режим прожиткового мінімуму для розрахунку окладів (п. 4 Постанови № 704)</label>
+        <div class="pill-group" id="gzPmModeGroup">
+          <label class="pill-label active"><input type="radio" name="gzPmMode" value="actual" checked><span class="pill-dot"></span>Актуальний ПМ (за законом на 1 січня року)</label>
+          <label class="pill-label"><input type="radio" name="gzPmMode" value="fixed2018"><span class="pill-dot"></span>Фіксований ПМ 1762 грн (01.01.2018)</label>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Коефіцієнт посадового окладу (ПО)
+            <span class="label-hint">Округлення до 10 грн згідно з п. 4 Постанови № 704</span>
+          </label>
+          <input type="number" id="gzCoeffPos" value="3.36" min="0" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Коефіцієнт окладу за званням (ОЗ)
+            <span class="label-hint">Округлення до 10 грн згідно з п. 4 Постанови № 704</span>
+          </label>
+          <input type="number" id="gzCoeffRank" value="0.76" min="0" step="0.01">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Тип вислуги років (пп. 1 п. 5 Постанови № 704)</label>
+        <div class="pill-group" id="gzVyslugaTypeGroup">
+          <label class="pill-label"><input type="radio" name="gzVyslugaType" value="calendar"><span class="pill-dot"></span>Календарна вислуга</label>
+          <label class="pill-label active"><input type="radio" name="gzVyslugaType" value="preferential" checked><span class="pill-dot"></span>Пільгова вислуга</label>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Кількість років вислуги
+            <span class="label-hint">Напр.: 13 кал. років = 35%; 21 пільг. рік (20–25) = 45%</span>
+          </label>
+          <input type="number" id="gzVyslugaYears" value="21" min="0" max="60" step="1">
+        </div>
+        <div class="form-group">
+          <label>Надбавка за вислугу років (%)
+            <span class="label-hint">Автоматично за шкалою або задається вручну</span>
+          </label>
+          <input type="number" id="gzVyslugaPct" value="45" min="0" max="100" step="0.1">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Надбавка за особливості проходження служби — ОПС (%)</label>
+          <input type="number" id="gzOpsPct" value="50.0" min="0" max="200" step="0.1">
+        </div>
+        <div class="form-group">
+          <label>Премія (%)</label>
+          <input type="number" id="gzPremiaPct" value="131.0" min="0" max="1000" step="0.1">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="gz-check-row">
+          <input type="checkbox" id="gzLimitOps50" checked>
+          <span><strong>Обмежити надбавку за ОПС максимумом 50,0%</strong> (наказ Мін'юсту від 28.03.2018 № 925/5, лист Мін'юсту від 05.06.2026 № 83264)</span>
+        </label>
+      </div>
+
+      <div class="gz-breakdown" id="gzBreakdown"></div>
+
+      <div class="gz-actions">
+        <button type="button" class="btn-gz-apply" id="btnAddGzCert">➕ Додати довідку з цим ГЗ у розрахунок пенсії</button>
+      </div>
+    </div>
+  </div>
 
   <!-- КРОК 01 -->
   <div class="card">
@@ -540,6 +683,7 @@
 <!-- Flatpickr + Ukrainian locale -->
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/uk.js"></script>
+<script src="gz-calculator.js"></script>
 
 <script>
 // ============================================================
@@ -613,11 +757,11 @@ let disableProgressiveCoeff = false; // Нова змінна для вимкн�
 let certCount = 0;
 const flatpickrInstances = {};
 
-function initFlatpickr(elementId, defaultDate = null) {
+function initFlatpickr(elementId, defaultDate = null, onChange = null) {
   if (flatpickrInstances[elementId]) {
     flatpickrInstances[elementId].destroy();
   }
-  flatpickrInstances[elementId] = flatpickr(`#${elementId}`, {
+  const opts = {
     locale: 'uk',
     dateFormat: 'Y-m-d',
     defaultDate: defaultDate,
@@ -627,7 +771,9 @@ function initFlatpickr(elementId, defaultDate = null) {
     onReady(_, __, fp) {
       fp.calendarContainer.style.fontFamily = "var(--body, 'Inter', sans-serif)";
     },
-  });
+  };
+  if (typeof onChange === 'function') opts.onChange = onChange;
+  flatpickrInstances[elementId] = flatpickr(`#${elementId}`, opts);
 }
 
 function addCertBlock(defaults = {}) {
@@ -639,7 +785,10 @@ function addCertBlock(defaults = {}) {
   div.innerHTML = `
     <div class="cert-block-header">
       <span class="cert-block-title">Довідка №${id}</span>
-      ${id > 1 ? `<button class="btn-remove" onclick="removeCert(${id})" title="Видалити довідку">✕</button>` : ''}
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button type="button" class="btn-cert-gz" onclick="applyGzToCert(${id})" title="Підставити дату та суму ГЗ з калькулятора вище">🧮 Підставити ГЗ</button>
+        ${id > 1 ? `<button class="btn-remove" onclick="removeCert(${id})" title="Видалити довідку">✕</button>` : ''}
+      </div>
     </div>
     <div class="form-row">
       <div class="form-group">
@@ -734,7 +883,8 @@ function saveState() {
       applyCap: document.querySelector('input[name=applyCap]:checked')?.value,
       applyMaxCap: document.querySelector('input[name=applyMaxCap]:checked')?.value,
     };
-    localStorage.setItem('pensionCalc_v6', JSON.stringify({ certs: rawCerts, status: st }));
+    const gz = readGzInputs();
+    localStorage.setItem('pensionCalc_v6', JSON.stringify({ certs: rawCerts, status: st, gz }));
   } catch(e) {}
 }
 
@@ -781,6 +931,8 @@ function restoreState() {
     // Empty default
     addCertBlock({ percent: '80' });
   }
+
+  initGzCalculator(saved?.gz || null);
 }
 
 document.getElementById('btnClear').addEventListener('click', () => {
@@ -813,7 +965,249 @@ document.getElementById('btnNoCoeff')?.addEventListener('click', () => {
 // ============================================================
 // HELPERS
 // ============================================================
-const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+const {
+  round2,
+  roundTo10,
+  MINJUST_CHIEF_ENGINEER_PRESETS,
+  getAbleLivingWage,
+  getVyslugaPct,
+  calculateGZ,
+} = window.GZCalculator;
+
+// ============================================================
+// Калькулятор грошового забезпечення (Постанова № 704 / № 45)
+// ============================================================
+function readGzInputs() {
+  const dateEl = document.getElementById('gzDate');
+  const pmModeEl = document.querySelector('input[name=gzPmMode]:checked');
+  const vyslugaTypeEl = document.querySelector('input[name=gzVyslugaType]:checked');
+  return {
+    date: dateEl ? dateEl.value : '2026-01-01',
+    pmMode: pmModeEl ? pmModeEl.value : 'actual',
+    pm: document.getElementById('gzPm')?.value || '',
+    coeffPos: document.getElementById('gzCoeffPos')?.value || '3.36',
+    coeffRank: document.getElementById('gzCoeffRank')?.value || '0.76',
+    vyslugaType: vyslugaTypeEl ? vyslugaTypeEl.value : 'preferential',
+    vyslugaYears: document.getElementById('gzVyslugaYears')?.value || '21',
+    vyslugaPct: document.getElementById('gzVyslugaPct')?.value || '45',
+    opsPct: document.getElementById('gzOpsPct')?.value || '50',
+    premiaPct: document.getElementById('gzPremiaPct')?.value || '131',
+    limitOps50: Boolean(document.getElementById('gzLimitOps50')?.checked),
+  };
+}
+
+function renderGzBreakdown() {
+  const container = document.getElementById('gzBreakdown');
+  if (!container) return;
+  const raw = readGzInputs();
+  const res = calculateGZ({
+    date: raw.date,
+    pmMode: raw.pmMode,
+    pm: raw.pm,
+    coeffPos: raw.coeffPos,
+    coeffRank: raw.coeffRank,
+    vyslugaType: raw.vyslugaType,
+    vyslugaYears: raw.vyslugaYears,
+    vyslugaPct: raw.vyslugaPct,
+    opsPct: raw.opsPct,
+    premiaPct: raw.premiaPct,
+    limitOps50: raw.limitOps50,
+  });
+
+  const vyslugaLabel = res.vyslugaType === 'calendar' ? 'календ.' : 'пільгова';
+  container.innerHTML = `
+    <div class="gz-breakdown-grid">
+      <div class="gz-stat">
+        <div class="gz-stat-label">ПО (×${res.coeffPos})</div>
+        <div class="gz-stat-val">${uah(res.po)}</div>
+      </div>
+      <div class="gz-stat">
+        <div class="gz-stat-label">ОЗ (×${res.coeffRank})</div>
+        <div class="gz-stat-val">${uah(res.oz)}</div>
+      </div>
+      <div class="gz-stat">
+        <div class="gz-stat-label">Вислуга (${res.vyslugaPct.toFixed(1)}%, ${vyslugaLabel})</div>
+        <div class="gz-stat-val">${uah(res.vyslugaAmount)}</div>
+      </div>
+      <div class="gz-stat">
+        <div class="gz-stat-label">ОПС (${res.effectiveOpsPct.toFixed(1)}%)</div>
+        <div class="gz-stat-val">${uah(res.opsAmount)}</div>
+      </div>
+      <div class="gz-stat">
+        <div class="gz-stat-label">Премія (${res.premiaPct.toFixed(1)}%)</div>
+        <div class="gz-stat-val">${uah(res.premiaAmount)}</div>
+      </div>
+      <div class="gz-stat gz-total">
+        <div class="gz-stat-label">Разом ГЗ</div>
+        <div class="gz-stat-val">${uah(res.totalGZ)}</div>
+      </div>
+    </div>
+    ${res.opsCapped ? `<div class="gz-cap-note">⚠️ ${res.opsCapNote}</div>` : ''}
+  `;
+  return res;
+}
+
+function syncGzPmFromDateAndMode() {
+  const dateVal = document.getElementById('gzDate')?.value || '2026-01-01';
+  const pmMode = document.querySelector('input[name=gzPmMode]:checked')?.value || 'actual';
+  const pmInput = document.getElementById('gzPm');
+  if (pmInput) {
+    pmInput.value = getAbleLivingWage(dateVal, pmMode).toFixed(2);
+  }
+}
+
+function applyGzPreset(presetDate) {
+  const preset = MINJUST_CHIEF_ENGINEER_PRESETS.find((p) => p.date === presetDate);
+  if (!preset) return;
+  if (flatpickrInstances.gzDate) {
+    flatpickrInstances.gzDate.setDate(preset.date, true);
+  } else {
+    document.getElementById('gzDate').value = preset.date;
+  }
+  document.getElementById('gzOpsPct').value = preset.opsPct;
+  document.getElementById('gzPremiaPct').value = preset.premiaPct;
+  syncGzPmFromDateAndMode();
+
+  document.querySelectorAll('.gz-preset-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.date === preset.date);
+  });
+  renderGzBreakdown();
+}
+
+function buildGzNote(res, dateStr) {
+  const pmTag = res.pmMode === 'fixed2018' ? 'ПМ 1762' : `ПМ ${res.pm}`;
+  return `Розрахунок ГЗ №704 (${pmTag}, ОПС ${res.effectiveOpsPct.toFixed(1)}%, премія ${res.premiaPct.toFixed(1)}%)`;
+}
+
+function applyGzToCert(certId) {
+  const res = renderGzBreakdown();
+  if (!res) return;
+  const dateVal = document.getElementById('gzDate')?.value || '2026-01-01';
+  if (flatpickrInstances[`certDate-${certId}`]) {
+    flatpickrInstances[`certDate-${certId}`].setDate(dateVal, true);
+  } else {
+    const dateEl = document.getElementById(`certDate-${certId}`);
+    if (dateEl) dateEl.value = dateVal;
+  }
+  const salEl = document.getElementById(`certSalary-${certId}`);
+  if (salEl) salEl.value = res.totalGZ.toFixed(2);
+  const noteEl = document.getElementById(`certNote-${certId}`);
+  if (noteEl && !noteEl.value.trim()) {
+    noteEl.value = buildGzNote(res, dateVal);
+  }
+  saveState();
+}
+
+function initGzCalculator(savedGz) {
+  const presetBox = document.getElementById('gzPresetButtons');
+  if (presetBox && !presetBox.children.length) {
+    MINJUST_CHIEF_ENGINEER_PRESETS.forEach((p) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'gz-preset-btn';
+      btn.dataset.date = p.date;
+      btn.innerHTML = `${p.displayDate}<span class="gz-preset-sub">ОПС ${p.opsPct.toFixed(1)}% · Премія ${p.premiaPct.toFixed(1)}%</span>`;
+      btn.addEventListener('click', () => applyGzPreset(p.date));
+      presetBox.appendChild(btn);
+    });
+  }
+
+  const initialDate = savedGz?.date || '2026-01-01';
+  initFlatpickr('gzDate', initialDate, () => {
+    syncGzPmFromDateAndMode();
+    document.querySelectorAll('.gz-preset-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.date === document.getElementById('gzDate').value);
+    });
+    renderGzBreakdown();
+  });
+
+  if (savedGz) {
+    const setRadio = (name, val) => {
+      const el = document.querySelector(`input[name="${name}"][value="${val}"]`);
+      if (!el) return;
+      el.checked = true;
+      const grp = el.closest('.pill-group');
+      grp?.querySelectorAll('.pill-label').forEach((l) => l.classList.remove('active'));
+      el.closest('.pill-label')?.classList.add('active');
+    };
+    if (savedGz.pmMode) setRadio('gzPmMode', savedGz.pmMode);
+    if (savedGz.vyslugaType) setRadio('gzVyslugaType', savedGz.vyslugaType);
+    if (savedGz.pm) document.getElementById('gzPm').value = savedGz.pm;
+    if (savedGz.coeffPos !== undefined) document.getElementById('gzCoeffPos').value = savedGz.coeffPos;
+    if (savedGz.coeffRank !== undefined) document.getElementById('gzCoeffRank').value = savedGz.coeffRank;
+    if (savedGz.vyslugaYears !== undefined) document.getElementById('gzVyslugaYears').value = savedGz.vyslugaYears;
+    if (savedGz.vyslugaPct !== undefined) document.getElementById('gzVyslugaPct').value = savedGz.vyslugaPct;
+    if (savedGz.opsPct !== undefined) document.getElementById('gzOpsPct').value = savedGz.opsPct;
+    if (savedGz.premiaPct !== undefined) document.getElementById('gzPremiaPct').value = savedGz.premiaPct;
+    if (typeof savedGz.limitOps50 === 'boolean') document.getElementById('gzLimitOps50').checked = savedGz.limitOps50;
+  } else {
+    applyGzPreset('2026-01-01');
+  }
+
+  document.getElementById('gzPmModeGroup')?.addEventListener('click', () => {
+    setTimeout(() => {
+      syncGzPmFromDateAndMode();
+      renderGzBreakdown();
+    }, 0);
+  });
+
+  document.getElementById('gzVyslugaTypeGroup')?.addEventListener('click', () => {
+    setTimeout(() => {
+      const vType = document.querySelector('input[name=gzVyslugaType]:checked')?.value;
+      const yearsInput = document.getElementById('gzVyslugaYears');
+      const pctInput = document.getElementById('gzVyslugaPct');
+      if (vType === 'calendar' && yearsInput.value === '21') {
+        yearsInput.value = '13';
+      } else if (vType === 'preferential' && yearsInput.value === '13') {
+        yearsInput.value = '21';
+      }
+      pctInput.value = getVyslugaPct(yearsInput.value);
+      renderGzBreakdown();
+    }, 0);
+  });
+
+  document.getElementById('gzVyslugaYears')?.addEventListener('input', (e) => {
+    document.getElementById('gzVyslugaPct').value = getVyslugaPct(e.target.value);
+    renderGzBreakdown();
+  });
+
+  ['gzPm', 'gzCoeffPos', 'gzCoeffRank', 'gzVyslugaPct', 'gzOpsPct', 'gzPremiaPct'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', renderGzBreakdown);
+  });
+  document.getElementById('gzLimitOps50')?.addEventListener('change', renderGzBreakdown);
+
+  document.getElementById('btnToggleGz')?.addEventListener('click', () => {
+    const body = document.getElementById('gzCalcBody');
+    const btn = document.getElementById('btnToggleGz');
+    const hidden = body.style.display === 'none';
+    body.style.display = hidden ? 'block' : 'none';
+    btn.textContent = hidden ? 'Згорнути' : 'Розгорнути';
+  });
+
+  document.getElementById('btnAddGzCert')?.addEventListener('click', () => {
+    const res = renderGzBreakdown();
+    if (!res) return;
+    const dateVal = document.getElementById('gzDate')?.value || '2026-01-01';
+    const blocks = [...document.querySelectorAll('.cert-block')];
+    const emptyBlock = blocks.find((b) => {
+      const id = b.id.replace('cert-', '');
+      return !document.getElementById(`certDate-${id}`)?.value && !document.getElementById(`certSalary-${id}`)?.value;
+    });
+    if (emptyBlock) {
+      applyGzToCert(emptyBlock.id.replace('cert-', ''));
+    } else {
+      addCertBlock({
+        date: dateVal,
+        salary: res.totalGZ.toFixed(2),
+        percent: document.getElementById('certPercent-1')?.value || '80',
+        note: buildGzNote(res, dateVal),
+      });
+      saveState();
+    }
+  });
+
+  renderGzBreakdown();
+}
 
 function getLivingWage(date) {
   let val = 1497;
